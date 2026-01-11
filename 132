@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>规律追踪器 - Pattern Tracker</title>
+  <!-- Tailwind CSS v3 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome -->
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#3b82f6',
+            secondary: '#64748b',
+            success: '#22c55e',
+            warning: '#f97316',
+            danger: '#ef4444',
+            light: '#f8fafc',
+            dark: '#1e293b'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif']
+          },
+          boxShadow: {
+            'card': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
+            'card-hover': '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)'
+          }
+        }
+      }
+    }
+  </script>
+  
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .calendar-day {
+        @apply w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-full cursor-pointer transition-all duration-200 text-sm sm:text-base;
+      }
+      .calendar-day:hover {
+        @apply bg-gray-100;
+      }
+      .calendar-day.active {
+        @apply bg-primary text-white font-medium;
+      }
+      .calendar-day.has-record {
+        @apply border-2 border-primary;
+      }
+      .calendar-day.has-pattern {
+        @apply bg-success bg-opacity-20 text-success font-medium;
+      }
+      .calendar-day.has-problem {
+        @apply bg-warning bg-opacity-20 text-warning font-medium;
+      }
+      .calendar-day.today {
+        @apply ring-2 ring-primary ring-offset-2;
+      }
+      .btn {
+        @apply px-4 py-2 rounded-md font-medium transition-all duration-200 flex items-center justify-center gap-2;
+      }
+      .btn-primary {
+        @apply bg-primary text-white hover:bg-primary/90 active:bg-primary/80;
+      }
+      .btn-secondary {
+        @apply bg-secondary text-white hover:bg-secondary/90 active:bg-secondary/80;
+      }
+      .btn-outline {
+        @apply border border-gray-300 hover:bg-gray-50 active:bg-gray-100;
+      }
+      .input-field {
+        @apply w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary;
+      }
+      .textarea-field {
+        @apply w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary resize-none;
+      }
+      .tab {
+        @apply px-4 py-2 font-medium cursor-pointer transition-all duration-200 border-b-2 border-transparent;
+      }
+      .tab.active {
+        @apply text-primary border-primary;
+      }
+      .tab:hover:not(.active) {
+        @apply text-gray-600 border-gray-300;
+      }
+      .badge {
+        @apply px-2 py-0.5 text-xs font-medium rounded-full;
+      }
+      .badge-pattern {
+        @apply bg-success bg-opacity-20 text-success;
+      }
+      .badge-problem {
+        @apply bg-warning bg-opacity-20 text-warning;
+      }
+      .fade-in {
+        animation: fadeIn 0.3s ease-in-out;
+      }
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .slide-in {
+        animation: slideIn 0.3s ease-in-out;
+      }
+      @keyframes slideIn {
+        from { transform: translateX(-20px); opacity: 0; }
+        to { transform: translateX(0); opacity: 1; }
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans text-gray-800">
+  <div class="container mx-auto px-4 py-6 max-w-6xl">
+    <!-- Header -->
+    <header class="mb-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 class="text-2xl md:text-3xl font-bold text-gray-800">规律追踪器 <span class="text-primary">Pattern Tracker</span></h1>
+          <p class="text-gray-500 mt-1">观察并总结生活中的规律和问题</p>
+        </div>
+        <div class="flex gap-2 sm:gap-3">
+          <button id="importBtn" class="btn btn-outline text-xs sm:text-sm py-1.5 sm:py-2">
+            <i class="fa fa-upload"></i> 导入
+          </button>
+          <button id="exportBtn" class="btn btn-primary text-xs sm:text-sm py-1.5 sm:py-2">
+            <i class="fa fa-download"></i> 导出
+          </button>
+          <input type="file" id="importFile" accept=".json" class="hidden">
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
+      <!-- Calendar Section -->
+      <div class="lg:col-span-2 bg-white rounded-xl shadow-card p-5">
+        <div class="flex items-center justify-between mb-5">
+          <h2 class="text-xl font-semibold">日历视图</h2>
+          <div class="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 w-full">
+            <div class="flex rounded-md overflow-hidden border border-gray-300 w-full sm:w-auto">
+              <button id="prevMonth" class="px-2 sm:px-3 py-1 hover:bg-gray-100">
+                <i class="fa fa-chevron-left"></i>
+              </button>
+              <span id="currentMonth" class="px-2 sm:px-4 py-1 font-medium min-w-[100px] sm:min-w-[120px] text-center text-sm"></span>
+              <button id="nextMonth" class="px-2 sm:px-3 py-1 hover:bg-gray-100">
+                <i class="fa fa-chevron-right"></i>
+              </button>
+            </div>
+            <div class="flex rounded-md overflow-hidden border border-gray-300 w-full sm:w-auto">
+              <button id="viewDay" class="tab active px-2 sm:px-3 py-1 text-xs sm:text-sm">日</button>
+              <button id="viewWeek" class="tab px-2 sm:px-3 py-1 text-xs sm:text-sm">周</button>
+              <button id="viewMonth" class="tab px-2 sm:px-3 py-1 text-xs sm:text-sm">月</button>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Calendar Legend -->
+        <div class="flex items-center gap-4 mb-4 text-sm">
+          <div class="flex items-center gap-1">
+            <div class="w-4 h-4 rounded-full bg-primary"></div>
+            <span>选中</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <div class="w-4 h-4 rounded-full border-2 border-primary"></div>
+            <span>有记录</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <div class="w-4 h-4 rounded-full bg-success bg-opacity-20"></div>
+            <span>规律</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <div class="w-4 h-4 rounded-full bg-warning bg-opacity-20"></div>
+            <span>问题</span>
+          </div>
+        </div>
+        
+        <!-- Calendar Grid -->
+        <div id="calendarContainer" class="mb-4">
+          <!-- Calendar will be rendered here -->
+        </div>
+        
+        <!-- Daily View (Hidden by default) -->
+        <div id="dailyView" class="hidden">
+          <div class="border-t border-gray-200 pt-4 mt-4">
+            <h3 class="text-lg font-medium mb-3">今日记录</h3>
+            <div id="dailyRecords" class="space-y-3">
+              <!-- Daily records will be rendered here -->
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Record Section -->
+      <div class="bg-white rounded-xl shadow-card p-5">
+        <h2 class="text-xl font-semibold mb-5">记录详情</h2>
+        <div id="recordFormContainer">
+          <div class="mb-4">
+            <label for="recordDate" class="block text-sm font-medium text-gray-700 mb-1">日期</label>
+            <input type="date" id="recordDate" class="input-field" readonly>
+          </div>
+          
+          <div class="mb-4">
+            <label for="recordType" class="block text-sm font-medium text-gray-700 mb-1">类型</label>
+            <div class="flex gap-2">
+              <button id="typePattern" class="btn flex-1 btn-outline">
+                <i class="fa fa-check-circle text-success"></i> 规律
+              </button>
+              <button id="typeProblem" class="btn flex-1 btn-outline">
+                <i class="fa fa-exclamation-circle text-warning"></i> 问题
+              </button>
+            </div>
+          </div>
+          
+          <div class="mb-4">
+            <label for="recordTitle" class="block text-sm font-medium text-gray-700 mb-1">标题</label>
+            <input type="text" id="recordTitle" class="input-field" placeholder="简短描述（可选）">
+          </div>
+          
+          <div class="mb-4">
+            <label for="recordContent" class="block text-sm font-medium text-gray-700 mb-1">内容</label>
+            <textarea id="recordContent" class="textarea-field" rows="6" placeholder="记录详细内容..."></textarea>
+          </div>
+          
+          <div class="flex gap-2">
+            <button id="saveRecord" class="btn btn-primary flex-1 text-sm">
+              <i class="fa fa-save"></i> 保存
+            </button>
+            <button id="clearForm" class="btn btn-outline flex-1 text-sm">
+              <i class="fa fa-times"></i> 清空
+            </button>
+          </div>
+        </div>
+        
+        <!-- Records List -->
+        <div class="mt-6">
+          <h3 class="text-lg font-medium mb-3">历史记录</h3>
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-2 mb-2">
+            <div class="relative w-full sm:w-auto">
+              <input type="text" id="searchRecords" class="input-field pr-10 text-sm" placeholder="搜索...">
+              <i class="fa fa-search absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+            </div>
+            <select id="filterRecords" class="input-field text-sm w-full sm:w-auto">
+              <option value="all">全部</option>
+              <option value="pattern">规律</option>
+              <option value="problem">问题</option>
+            </select>
+          </div>
+          <div id="recordsList" class="max-h-[300px] sm:max-h-[400px] overflow-y-auto space-y-3 pr-1">
+            <!-- Records will be rendered here -->
+          </div>
+        </div>
+      </div>
+    </main>
+    
+    <!-- Patterns Summary Section -->
+    <section class="mt-6 bg-white rounded-xl shadow-card p-5">
+      <h2 class="text-xl font-semibold mb-4">规律总结</h2>
+      <div id="patternsSummary" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Patterns summary will be rendered here -->
+      </div>
+    </section>
+  </div>
+  
+  <!-- Modal for Import/Export Confirmation -->
+  <div id="modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+      <h3 id="modalTitle" class="text-xl font-semibold mb-4"></h3>
+      <p id="modalMessage" class="text-gray-600 mb-6"></p>
+      <div id="modalActions" class="flex gap-3 justify-end">
+        <!-- Modal actions will be rendered here -->
+      </div>
+    </div>
+  </div>
+  
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-6 right-6 bg-white rounded-lg shadow-lg p-4 max-w-sm transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center gap-3">
+    <div id="toastIcon"></div>
+    <div>
+      <h4 id="toastTitle" class="font-medium"></h4>
+      <p id="toastMessage" class="text-sm text-gray-600"></p>
+    </div>
+  </div>
+
+  <script>
+    // Data structure to store records
+    let records = JSON.parse(localStorage.getItem('patternTrackerRecords')) || [];
+    let currentDate = new Date();
+    let currentView = 'month'; // 'day', 'week', 'month'
+    let selectedDate = null;
+    let selectedRecordType = null;
+    let editingRecordId = null;
+    
+    // DOM Elements
+    const calendarContainer = document.getElementById('calendarContainer');
+    const currentMonthElement = document.getElementById('currentMonth');
+    const dailyView = document.getElementById('dailyView');
+    const dailyRecords = document.getElementById('dailyRecords');
+    const recordDate = document.getElementById('recordDate');
+    const recordTitle = document.getElementById('recordTitle');
+    const recordContent = document.getElementById('recordContent');
+    const typePattern = document.getElementById('typePattern');
+    const typeProblem = document.getElementById('typeProblem');
+    const saveRecordBtn = document.getElementById('saveRecord');
+    const clearFormBtn = document.getElementById('clearForm');
+    const recordsList = document.getElementById('recordsList');
+    const searchRecords = document.getElementById('searchRecords');
+    const filterRecords = document.getElementById('filterRecords');
+    const patternsSummary = document.getElementById('patternsSummary');
+    const modal = document.getElementById('modal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalMessage = document.getElementById('modalMessage');
+    const modalActions = document.getElementById('modalActions');
+    const toast = document.getElementById('toast');
+    const toastIcon = document.getElementById('toastIcon');
+    const toastTitle = document.getElementById('toastTitle');
+    const toastMessage = document.getElementById('toastMessage');
+    const importBtn = document.getElementById('importBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const importFile = document.getElementById('importFile');
+    
+    // Initialize the application
+    function init() {
+      renderCalendar();
+      setupEventListeners();
+      renderRecordsList();
+      updatePatternsSummary();
+    }
+    
+    // Render the calendar based on current view and date
+    function renderCalendar() {
+      calendarContainer.innerHTML = '';
+      currentMonthElement.textContent = formatMonthYear(currentDate);
+      
+      if (currentView === 'month') {
+        renderMonthView();
+      } else if (currentView === 'week') {
+        renderWeekView();
+      } else if (currentView === 'day') {
+        renderDayView();
+      }
+    }
+    
+    // Render month view calendar
+    function renderMonthView() {
+      const firstDay = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+      const lastDay = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0);
+      const startDate = new Date(firstDay);
+      startDate.setDate(startDate.getDate() - firstDay.getDay());
+      
+      // Create calendar header (weekdays)
+      const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+      const headerRow = document.createElement('div');
+      headerRow.className = 'grid grid-cols-7 gap-1 mb-2';
+      
+      weekdays.forEach(day => {
+        const dayElement = document.createElement('div');
+        dayElement.className = 'text-center text-sm font-medium text-gray-500 py-2';
+        dayElement.textContent = day;
+        headerRow.appendChild(dayElement);
+      });
+      
+      calendarContainer.appendChild(headerRow);
+      
+      // Create calendar grid
+      const calendarGrid = document.createElement('div');
+      calendarGrid.className = 'grid grid-cols-7 gap-1';
+      
+      // Create calendar days
+      for (let i = 0; i < 42; i++) {
+        const date = new Date(startDate);
+        date.setDate(startDate.getDate() + i);
+        
+        const dayElement = document.createElement('div');
+        dayElement.className = 'calendar-day';
+        
+        // Add classes based on date state
+        if (isSameDay(date, currentDate)) {
+          dayElement.classList.add('today');
+        }
+        
+        if (selectedDate && isSameDay(date, selectedDate)) {
+          dayElement.classList.add('active');
+        }
+        
+        const dayRecords = getRecordsForDate(date);
+        if (dayRecords.length > 0) {
+          dayElement.classList.add('has-record');
+          
+          // Check if there's a pattern or problem
+          const hasPattern = dayRecords.some(record => record.type === 'pattern');
+          const hasProblem = dayRecords.some(record => record.type === 'problem');
+          
+          if (hasPattern) {
+            dayElement.classList.add('has-pattern');
+          }
+          
+          if (hasProblem) {
+            dayElement.classList.add('has-problem');
+          }
+        }
+        
+        // Add day number
+        dayElement.textContent = date.getDate();
+        
+        // Add click event
+        dayElement.addEventListener('click', () => selectDate(date));
+        
+        // Add tooltip with records preview
+        if (dayRecords.length > 0) {
+          dayElement.title = dayRecords.map(record => `${record.type === 'pattern' ? '规律' : '问题'}: ${record.title || record.content.substring(0, 20)}${record.content.length > 20 ? '...' : ''}`).join('\n');
+        }
+        
+        calendarGrid.appendChild(dayElement);
+      }
+      
+      calendarContainer.appendChild(calendarGrid);
+    }
+    
+    // Render week view calendar
+    function renderWeekView() {
+      const today = new Date();
+      const currentDay = currentDate.getDay();
+      const firstDayOfWeek = new Date(currentDate);
+      firstDayOfWeek.setDate(currentDate.getDate() - currentDay);
+      
+      // Create calendar header (weekdays)
+      const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+      const headerRow = document.createElement('div');
+      headerRow.className = 'grid grid-cols-7 gap-2 mb-2';
+      
+      weekdays.forEach(day => {
+        const dayElement = document.createElement('div');
+        dayElement.className = 'text-center text-sm font-medium text-gray-500 py-2';
+        dayElement.textContent = day;
+        headerRow.appendChild(dayElement);
+      });
+      
+      calendarContainer.appendChild(headerRow);
+      
+      // Create calendar grid
+      const calendarGrid = document.createElement('div');
+      calendarGrid.className = 'grid grid-cols-7 gap-2';
+      
+      // Create calendar days
+      for (let i = 0; i < 7; i++) {
+        const date = new Date(firstDayOfWeek);
+        date.setDate(firstDayOfWeek.getDate() + i);
+        
+        const dayColumn = document.createElement('div');
+        dayColumn.className = 'flex flex-col gap-1';
+        
+        const dayHeader = document.createElement('div');
+        dayHeader.className = 'calendar-day mb-1';
+        
+        // Add classes based on date state
+        if (isSameDay(date, today)) {
+          dayHeader.classList.add('today');
+        }
+        
+        if (selectedDate && isSameDay(date, selectedDate)) {
+          dayHeader.classList.add('active');
+        }
+        
+        const dayRecords = getRecordsForDate(date);
+        if (dayRecords.length > 0) {
+          dayHeader.classList.add('has-record');
+          
+          // Check if there's a pattern or problem
+          const hasPattern = dayRecords.some(record => record.type === 'pattern');
+          const hasProblem = dayRecords.some(record => record.type === 'problem');
+          
+          if (hasPattern) {
+            dayHeader.classList.add('has-pattern');
+          }
+          
+          if (hasProblem) {
+            dayHeader.classList.add('has-problem');
+          }
+        }
+        
+        // Add day number
+        dayHeader.textContent = date.getDate();
+        
+        // Add click event
+        dayHeader.addEventListener('click', () => selectDate(date));
+        
+        dayColumn.appendChild(dayHeader);
+        
+        // Add records preview
+        if (dayRecords.length > 0) {
+          dayRecords.slice(0, 3).forEach(record => {
+            const recordPreview = document.createElement('div');
+            recordPreview.className = `text-xs p-1 rounded ${record.type === 'pattern' ? 'bg-success bg-opacity-10 text-success' : 'bg-warning bg-opacity-10 text-warning'}`;
+            recordPreview.textContent = record.title || record.content.substring(0, 15) + (record.content.length > 15 ? '...' : '');
+            dayColumn.appendChild(recordPreview);
+          });
+          
+          if (dayRecords.length > 3) {
+            const moreIndicator = document.createElement('div');
+            moreIndicator.className = 'text-xs text-gray-500 text-center';
+            moreIndicator.textContent = `+${dayRecords.length - 3} 更多`;
+            dayColumn.appendChild(moreIndicator);
+          }
+        }
+        
+        calendarGrid.appendChild(dayColumn);
+      }
+      
+      calendarContainer.appendChild(calendarGrid);
+    }
+    
+    // Render day view calendar
+    function renderDayView() {
+      const date = currentDate;
+      
+      // Create day header
+      const dayHeader = document.createElement('div');
+      dayHeader.className = 'flex items-center justify-between mb-4';
+      dayHeader.innerHTML = `
+        <h3 class="text-lg font-medium">${formatDate(date)}</h3>
+        <div class="flex gap-2">
+          <button id="prevDay" class="btn btn-outline px-3 py-1">
+            <i class="fa fa-chevron-left"></i>
+          </button>
+          <button id="todayBtn" class="btn btn-outline px-3 py-1">今天</button>
+          <button id="nextDay" class="btn btn-outline px-3 py-1">
+            <i class="fa fa-chevron-right"></i>
+          </button>
+        </div>
+      `;
+      
+      calendarContainer.appendChild(dayHeader);
+      
+      // Add event listeners for day navigation
+      document.getElementById('prevDay').addEventListener('click', () => {
+        currentDate.setDate(currentDate.getDate() - 1);
+        renderCalendar();
+        updateDailyView();
+      });
+      
+      document.getElementById('todayBtn').addEventListener('click', () => {
+        currentDate = new Date();
+        renderCalendar();
+        updateDailyView();
+      });
+      
+      document.getElementById('nextDay').addEventListener('click', () => {
+        currentDate.setDate(currentDate.getDate() + 1);
+        renderCalendar();
+        updateDailyView();
+      });
+      
+      // Show daily view
+      dailyView.classList.remove('hidden');
+      updateDailyView();
+    }
+    
+    // Update daily view with records for selected date
+    function updateDailyView() {
+      dailyRecords.innerHTML = '';
+      const date = currentDate;
+      const dayRecords = getRecordsForDate(date);
+      
+      if (dayRecords.length === 0) {
+        dailyRecords.innerHTML = `
+          <div class="text-center text-gray-500 py-4">
+            <i class="fa fa-calendar-o text-2xl mb-2"></i>
+            <p>今日暂无记录</p>
+            <button id="addRecordFromDaily" class="btn btn-outline mt-3">
+              <i class="fa fa-plus"></i> 添加记录
+            </button>
+          </div>
+        `;
+        
+        document.getElementById('addRecordFromDaily').addEventListener('click', () => {
+          selectDate(date);
+        });
+      } else {
+        dayRecords.forEach(record => {
+          const recordElement = document.createElement('div');
+          recordElement.className = `p-3 rounded-lg border ${record.type === 'pattern' ? 'border-success bg-success bg-opacity-5' : 'border-warning bg-warning bg-opacity-5'}`;
+          recordElement.innerHTML = `
+            <div class="flex items-center justify-between mb-1">
+              <span class="badge ${record.type === 'pattern' ? 'badge-pattern' : 'badge-problem'}">
+                ${record.type === 'pattern' ? '规律' : '问题'}
+              </span>
+              <div class="flex gap-1">
+                <button class="edit-record text-gray-500 hover:text-primary" data-id="${record.id}">
+                  <i class="fa fa-pencil"></i>
+                </button>
+                <button class="delete-record text-gray-500 hover:text-danger" data-id="${record.id}">
+                  <i class="fa fa-trash"></i>
+                </button>
+              </div>
+            </div>
+            ${record.title ? `<h4 class="font-medium mb-1">${record.title}</h4>` : ''}
+            <p class="text-sm text-gray-600">${record.content}</p>
+            <p class="text-xs text-gray-400 mt-1">${formatTime(record.timestamp)}</p>
+          `;
+          
+          dailyRecords.appendChild(recordElement);
+        });
+        
+        // Add event listeners for edit and delete buttons
+        document.querySelectorAll('.edit-record').forEach(button => {
+          button.addEventListener('click', (e) => {
+            const recordId = e.currentTarget.dataset.id;
+            editRecord(recordId);
+          });
+        });
+        
+        document.querySelectorAll('.delete-record').forEach(button => {
+          button.addEventListener('click', (e) => {
+            const recordId = e.currentTarget.dataset.id;
+            confirmDelete(recordId);
+          });
+        });
+      }
+    }
+    
+    // Select a date in the calendar
+    function selectDate(date) {
+      selectedDate = new Date(date);
+      recordDate.value = formatDateForInput(date);
+      clearForm();
+      renderCalendar();
+      renderRecordsList();
+    }
+    
+    // Set record type (pattern or problem)
+    function setRecordType(type) {
+      selectedRecordType = type;
+      
+      // Update UI
+      if (type === 'pattern') {
+        typePattern.classList.remove('btn-outline');
+        typePattern.classList.add('bg-success', 'bg-opacity-10', 'text-success');
+        typeProblem.classList.remove('bg-warning', 'bg-opacity-10', 'text-warning');
+        typeProblem.classList.add('btn-outline');
+      } else {
+        typeProblem.classList.remove('btn-outline');
+        typeProblem.classList.add('bg-warning', 'bg-opacity-10', 'text-warning');
+        typePattern.classList.remove('bg-success', 'bg-opacity-10', 'text-success');
+        typePattern.classList.add('btn-outline');
+      }
+    }
+    
+    // Save a record
+    function saveRecord() {
+      const title = recordTitle.value.trim();
+      const content = recordContent.value.trim();
+      
+      if (!selectedDate) {
+        showToast('错误', '请先选择日期', 'error');
+        return;
+      }
+      
+      if (!selectedRecordType) {
+        showToast('错误', '请选择记录类型', 'error');
+        return;
+      }
+      
+      if (!content) {
+        showToast('错误', '请输入记录内容', 'error');
+        return;
+      }
+      
+      const record = {
+        id: editingRecordId || generateId(),
+        date: formatDate(selectedDate),
+        type: selectedRecordType,
+        title: title,
+        content: content,
+        timestamp: new Date().toISOString()
+      };
+      
+      if (editingRecordId) {
+        // Update existing record
+        const index = records.findIndex(r => r.id === editingRecordId);
+        if (index !== -1) {
+          records[index] = record;
+          showToast('成功', '记录已更新', 'success');
+        }
+      } else {
+        // Add new record
+        records.push(record);
+        showToast('成功', '记录已保存', 'success');
+      }
+      
+      // Save to localStorage
+      localStorage.setItem('patternTrackerRecords', JSON.stringify(records));
+      
+      // Reset form and update UI
+      clearForm();
+      renderCalendar();
+      renderRecordsList();
+      updatePatternsSummary();
+      
+      // If in day view, update daily view
+      if (currentView === 'day') {
+        updateDailyView();
+      }
+    }
+    
+    // Edit a record
+    function editRecord(recordId) {
+      const record = records.find(r => r.id === recordId);
+      if (!record) return;
+      
+      selectedDate = new Date(record.date);
+      recordDate.value = formatDateForInput(selectedDate);
+      recordTitle.value = record.title || '';
+      recordContent.value = record.content;
+      setRecordType(record.type);
+      editingRecordId = recordId;
+      
+      saveRecordBtn.innerHTML = '<i class="fa fa-save"></i> 更新记录';
+      
+      // Scroll to form
+      document.getElementById('recordFormContainer').scrollIntoView({ behavior: 'smooth' });
+    }
+    
+    // Delete a record
+    function deleteRecord(recordId) {
+      const index = records.findIndex(r => r.id === recordId);
+      if (index !== -1) {
+        records.splice(index, 1);
+        localStorage.setItem('patternTrackerRecords', JSON.stringify(records));
+        
+        // Update UI
+        renderCalendar();
+        renderRecordsList();
+        updatePatternsSummary();
+        
+        // If in day view, update daily view
+        if (currentView === 'day') {
+          updateDailyView();
+        }
+        
+        showToast('成功', '记录已删除', 'success');
+      }
+    }
+    
+    // Confirm delete record
+    function confirmDelete(recordId) {
+      const record = records.find(r => r.id === recordId);
+      if (!record) return;
+      
+      showModal(
+        '确认删除',
+        `确定要删除这条${record.type === 'pattern' ? '规律' : '问题'}记录吗？`,
+        [
+          {
+            text: '取消',
+            type: 'outline',
+            action: () => hideModal()
+          },
+          {
+            text: '删除',
+            type: 'danger',
+            action: () => {
+              deleteRecord(recordId);
+              hideModal();
+            }
+          }
+        ]
+      );
+    }
+    
+    // Clear form
+    function clearForm() {
+      recordTitle.value = '';
+      recordContent.value = '';
+      selectedRecordType = null;
+      editingRecordId = null;
+      
+      // Reset UI
+      typePattern.classList.remove('bg-success', 'bg-opacity-10', 'text-success');
+      typeProblem.classList.remove('bg-warning', 'bg-opacity-10', 'text-warning');
+      typePattern.classList.add('btn-outline');
+      typeProblem.classList.add('btn-outline');
+      
+      saveRecordBtn.innerHTML = '<i class="fa fa-save"></i> 保存记录';
+    }
+    
+    // Render records list
+    function renderRecordsList() {
+      const searchTerm = searchRecords.value.toLowerCase();
+      const filterType = filterRecords.value;
+      
+      let filteredRecords = records;
+      
+      // Apply date filter if a date is selected
+      if (selectedDate) {
+        filteredRecords = filteredRecords.filter(record => record.date === formatDate(selectedDate));
+      }
+      
+      // Apply search filter
+      if (searchTerm) {
+        filteredRecords = filteredRecords.filter(record => 
+          record.title?.toLowerCase().includes(searchTerm) || 
+          record.content.toLowerCase().includes(searchTerm)
+        );
+      }
+      
+      // Apply type filter
+      if (filterType !== 'all') {
+        filteredRecords = filteredRecords.filter(record => record.type === filterType);
+      }
+      
+      // Sort by date (newest first)
+      filteredRecords.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+      
+      if (filteredRecords.length === 0) {
+        recordsList.innerHTML = `
+          <div class="text-center text-gray-500 py-4">
+            <i class="fa fa-list-alt text-2xl mb-2"></i>
+            <p>暂无记录</p>
+          </div>
+        `;
+      } else {
+        recordsList.innerHTML = '';
+        filteredRecords.forEach(record => {
+          const recordElement = document.createElement('div');
+          recordElement.className = `p-3 rounded-lg border ${record.type === 'pattern' ? 'border-success bg-success bg-opacity-5' : 'border-warning bg-warning bg-opacity-5'} fade-in`;
+          recordElement.innerHTML = `
+            <div class="flex items-center justify-between mb-1">
+              <span class="badge ${record.type === 'pattern' ? 'badge-pattern' : 'badge-problem'}">
+                ${record.type === 'pattern' ? '规律' : '问题'}
+              </span>
+              <span class="text-xs text-gray-500">${formatDate(new Date(record.date))}</span>
+            </div>
+            ${record.title ? `<h4 class="font-medium mb-1">${record.title}</h4>` : ''}
+            <p class="text-sm text-gray-600 line-clamp-2">${record.content}</p>
+            <div class="flex gap-2 mt-2">
+              <button class="edit-record btn btn-outline text-xs py-1 px-2" data-id="${record.id}">
+                <i class="fa fa-pencil"></i> 编辑
+              </button>
+              <button class="delete-record btn btn-outline text-xs py-1 px-2" data-id="${record.id}">
+                <i class="fa fa-trash"></i> 删除
+              </button>
+            </div>
+          `;
+          
+          recordsList.appendChild(recordElement);
+        });
+        
+        // Add event listeners for edit and delete buttons
+        document.querySelectorAll('.edit-record').forEach(button => {
+          button.addEventListener('click', (e) => {
+            const recordId = e.currentTarget.dataset.id;
+            editRecord(recordId);
+          });
+        });
+        
+        document.querySelectorAll('.delete-record').forEach(button => {
+          button.addEventListener('click', (e) => {
+            const recordId = e.currentTarget.dataset.id;
+            confirmDelete(recordId);
+          });
+        });
+      }
+    }
+    
+    // Update patterns summary
+    function updatePatternsSummary() {
+      patternsSummary.innerHTML = '';
+      
+      // Find patterns (records that appear on at least 3 consecutive days)
+      const patterns = findConsecutivePatterns('pattern');
+      const problems = findConsecutivePatterns('problem');
+      
+      if (patterns.length === 0 && problems.length === 0) {
+        patternsSummary.innerHTML = `
+          <div class="col-span-2 text-center text-gray-500 py-8">
+            <i class="fa fa-lightbulb-o text-3xl mb-3"></i>
+            <p class="text-lg">尚未发现连续3天及以上的规律或问题</p>
+            <p class="text-sm mt-1">继续记录，让我们帮您发现规律！</p>
+          </div>
+        `;
+        return;
+      }
+      
+      // Render patterns
+      patterns.forEach(pattern => {
+        const patternElement = document.createElement('div');
+        patternElement.className = 'bg-white border border-success rounded-lg p-4 shadow-sm slide-in';
+        patternElement.innerHTML = `
+          <div class="flex items-center gap-2 mb-2">
+            <i class="fa fa-check-circle text-success text-xl"></i>
+            <h3 class="font-semibold">${pattern.title || '规律'}</h3>
+          </div>
+          <p class="text-sm text-gray-600 mb-2">${pattern.content}</p>
+          <div class="flex items-center justify-between text-xs text-gray-500">
+            <span>连续出现 ${pattern.days.length} 天</span>
+            <span>${formatDate(new Date(pattern.days[0]))} - ${formatDate(new Date(pattern.days[pattern.days.length - 1]))}</span>
+          </div>
+        `;
+        
+        patternsSummary.appendChild(patternElement);
+      });
+      
+      // Render problems
+      problems.forEach(problem => {
+        const problemElement = document.createElement('div');
+        problemElement.className = 'bg-white border border-warning rounded-lg p-4 shadow-sm slide-in';
+        problemElement.innerHTML = `
+          <div class="flex items-center gap-2 mb-2">
+            <i class="fa fa-exclamation-circle text-warning text-xl"></i>
+            <h3 class="font-semibold">${problem.title || '问题'}</h3>
+          </div>
+          <p class="text-sm text-gray-600 mb-2">${problem.content}</p>
+          <div class="flex items-center justify-between text-xs text-gray-500">
+            <span>连续出现 ${problem.days.length} 天</span>
+            <span>${formatDate(new Date(problem.days[0]))} - ${formatDate(new Date(problem.days[problem.days.length - 1]))}</span>
+          </div>
+        `;
+        
+        patternsSummary.appendChild(problemElement);
+      });
+    }
+    
+    // Find consecutive patterns (records that appear on at least 3 consecutive days)
+    function findConsecutivePatterns(type) {
+      const result = [];
+      
+      // Group records by content and type
+      const groupedRecords = {};
+      
+      records.forEach(record => {
+        if (record.type === type) {
+          const key = record.content;
+          if (!groupedRecords[key]) {
+            groupedRecords[key] = {
+              title: record.title,
+              content: record.content,
+              days: []
+            };
+          }
+          groupedRecords[key].days.push(record.date);
+        }
+      });
+      
+      // Check for consecutive days
+      Object.values(groupedRecords).forEach(recordGroup => {
+        // Sort days
+        recordGroup.days.sort();
+        
+        // Check for consecutive days
+        let consecutiveDays = [recordGroup.days[0]];
+        
+        for (let i = 1; i < recordGroup.days.length; i++) {
+          const prevDay = new Date(recordGroup.days[i - 1]);
+          const currentDay = new Date(recordGroup.days[i]);
+          
+          // Check if days are consecutive
+          const diffTime = Math.abs(currentDay - prevDay);
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          
+          if (diffDays === 1) {
+            consecutiveDays.push(recordGroup.days[i]);
+          } else {
+            // Check if we have at least 3 consecutive days
+            if (consecutiveDays.length >= 3) {
+              result.push({
+                title: recordGroup.title,
+                content: recordGroup.content,
+                days: [...consecutiveDays]
+              });
+            }
+            consecutiveDays = [recordGroup.days[i]];
+          }
+        }
+        
+        // Check the last sequence
+        if (consecutiveDays.length >= 3) {
+          result.push({
+            title: recordGroup.title,
+            content: recordGroup.content,
+            days: [...consecutiveDays]
+          });
+        }
+      });
+      
+      return result;
+    }
+    
+    // Export data
+    function exportData() {
+      const dataStr = JSON.stringify(records, null, 2);
+      const dataBlob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(dataBlob);
+      
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `pattern-tracker-export-${formatDate(new Date())}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      
+      showToast('成功', '数据已导出', 'success');
+    }
+    
+    // Import data
+    function importData(file) {
+      const reader = new FileReader();
+      
+      reader.onload = function(e) {
+        try {
+          const importedData = JSON.parse(e.target.result);
+          
+          if (!Array.isArray(importedData)) {
+            throw new Error('Invalid data format');
+          }
+          
+          // Validate records
+          const validRecords = importedData.filter(record => 
+            record.id && 
+            record.date && 
+            record.type && 
+            (record.type === 'pattern' || record.type === 'problem') && 
+            record.content && 
+            record.timestamp
+          );
+          
+          if (validRecords.length === 0) {
+            throw new Error('No valid records found');
+          }
+          
+          showModal(
+            '确认导入',
+            `确定要导入 ${validRecords.length} 条记录吗？这将覆盖当前所有数据。`,
+            [
+              {
+                text: '取消',
+                type: 'outline',
+                action: () => hideModal()
+              },
+              {
+                text: '导入',
+                type: 'primary',
+                action: () => {
+                  records = validRecords;
+                  localStorage.setItem('patternTrackerRecords', JSON.stringify(records));
+                  
+                  // Update UI
+                  renderCalendar();
+                  renderRecordsList();
+                  updatePatternsSummary();
+                  
+                  hideModal();
+                  showToast('成功', `已导入 ${validRecords.length} 条记录`, 'success');
+                }
+              }
+            ]
+          );
+        } catch (error) {
+          showToast('错误', '导入失败：' + error.message, 'error');
+        }
+      };
+      
+      reader.readAsText(file);
+    }
+    
+    // Show modal
+    function showModal(title, message, actions) {
+      modalTitle.textContent = title;
+      modalMessage.textContent = message;
+      
+      // Clear previous actions
+      modalActions.innerHTML = '';
+      
+      // Add new actions
+      actions.forEach(action => {
+        const button = document.createElement('button');
+        button.className = `btn ${action.type === 'primary' ? 'btn-primary' : action.type === 'danger' ? 'bg-danger text-white hover:bg-danger/90' : 'btn-outline'}`;
+        button.textContent = action.text;
+        button.addEventListener('click', action.action);
+        modalActions.appendChild(button);
+      });
+      
+      modal.classList.remove('hidden');
+    }
+    
+    // Hide modal
+    function hideModal() {
+      modal.classList.add('hidden');
+    }
+    
+    // Show toast notification
+    function showToast(title, message, type = 'info') {
+      toastTitle.textContent = title;
+      toastMessage.textContent = message;
+      
+      // Set icon
+      if (type === 'success') {
+        toastIcon.innerHTML = '<i class="fa fa-check-circle text-success text-xl"></i>';
+      } else if (type === 'error') {
+        toastIcon.innerHTML = '<i class="fa fa-exclamation-circle text-danger text-xl"></i>';
+      } else {
+        toastIcon.innerHTML = '<i class="fa fa-info-circle text-primary text-xl"></i>';
+      }
+      
+      // Show toast
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      
+      // Hide toast after 3 seconds
+      setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 3000);
+    }
+    
+    // Setup event listeners
+    function setupEventListeners() {
+      // Calendar navigation
+      document.getElementById('prevMonth').addEventListener('click', () => {
+        currentDate.setMonth(currentDate.getMonth() - 1);
+        renderCalendar();
+      });
+      
+      document.getElementById('nextMonth').addEventListener('click', () => {
+        currentDate.setMonth(currentDate.getMonth() + 1);
+        renderCalendar();
+      });
+      
+      // View切换
+      document.getElementById('viewDay').addEventListener('click', () => {
+        currentView = 'day';
+        updateViewButtons();
+        renderCalendar();
+      });
+      
+      document.getElementById('viewWeek').addEventListener('click', () => {
+        currentView = 'week';
+        updateViewButtons();
+        renderCalendar();
+        dailyView.classList.add('hidden');
+      });
+      
+      document.getElementById('viewMonth').addEventListener('click', () => {
+        currentView = 'month';
+        updateViewButtons();
+        renderCalendar();
+        dailyView.classList.add('hidden');
+      });
+      
+      // Record type selection
+      typePattern.addEventListener('click', () => setRecordType('pattern'));
+      typeProblem.addEventListener('click', () => setRecordType('problem'));
+      
+      // Save and clear buttons
+      saveRecordBtn.addEventListener('click', saveRecord);
+      clearFormBtn.addEventListener('click', clearForm);
+      
+      // Search and filter
+      searchRecords.addEventListener('input', renderRecordsList);
+      filterRecords.addEventListener('change', renderRecordsList);
+      
+      // Import/Export
+      exportBtn.addEventListener('click', exportData);
+      importBtn.addEventListener('click', () => importFile.click());
+      importFile.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+          importData(e.target.files[0]);
+          e.target.value = ''; // Reset file input
+        }
+      });
+      
+      // Close modal on backdrop click
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+          hideModal();
+        }
+      });
+    }
+    
+    // Update view buttons
+    function updateViewButtons() {
+      document.getElementById('viewDay').classList.remove('active');
+      document.getElementById('viewWeek').classList.remove('active');
+      document.getElementById('viewMonth').classList.remove('active');
+      
+      if (currentView === 'day') {
+        document.getElementById('viewDay').classList.add('active');
+      } else if (currentView === 'week') {
+        document.getElementById('viewWeek').classList.add('active');
+      } else {
+        document.getElementById('viewMonth').classList.add('active');
+      }
+    }
+    
+    // Helper functions
+    function formatDate(date) {
+      return date.toISOString().split('T')[0];
+    }
+    
+    function formatDateForInput(date) {
+      return date.toISOString().split('T')[0];
+    }
+    
+    function formatMonthYear(date) {
+      return date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long' });
+    }
+    
+    function formatTime(timestamp) {
+      return new Date(timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    }
+    
+    function isSameDay(date1, date2) {
+      return formatDate(date1) === formatDate(date2);
+    }
+    
+    function getRecordsForDate(date) {
+      const dateStr = formatDate(date);
+      return records.filter(record => record.date === dateStr);
+    }
+    
+    function generateId() {
+      return Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+    }
+    
+    // Initialize the application
+    init();
+  </script>
+</body>
+</html>
